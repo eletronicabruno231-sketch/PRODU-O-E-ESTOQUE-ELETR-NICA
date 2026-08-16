@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Controle de Produção e Estoque</title>
+<style>
+:root{
+  --bg:#f4f7fb;--card:#fff;--text:#172033;--muted:#667085;
+  --primary:#2563eb;--primary2:#1d4ed8;--border:#e5e7eb;
+  --green:#16a34a;--orange:#ea580c;--red:#dc2626;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,Arial,sans-serif;background:var(--bg);color:var(--text)}
+header{background:linear-gradient(135deg,#172554,#2563eb);color:#fff;padding:28px 20px}
+.container{max-width:1200px;margin:auto}
+.header-flex{display:flex;justify-content:space-between;gap:20px;align-items:center}
+h1{margin:0 0 6px;font-size:28px}.subtitle{opacity:.85}
+.btn{border:0;border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer}
+.btn-primary{background:#fff;color:#1d4ed8}.btn-blue{background:var(--primary);color:#fff}.btn-danger{background:#fee2e2;color:#991b1b}
+main{padding:24px 20px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:22px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px;box-shadow:0 4px 16px #1018280a}
+.card .label{color:var(--muted);font-size:14px}.number{font-size:30px;font-weight:800;margin-top:7px}
+.grid{display:grid;grid-template-columns:360px 1fr;gap:20px}
+h2{font-size:18px;margin:0 0 18px}
+.form-card,.table-card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:20px;box-shadow:0 4px 16px #1018280a}
+label{display:block;font-size:13px;font-weight:700;margin:12px 0 6px}
+input,select{width:100%;padding:11px 12px;border:1px solid #d0d5dd;border-radius:9px;font-size:14px;outline:none}
+input:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 3px #2563eb18}
+.form-actions{display:flex;gap:8px;margin-top:18px}.form-actions button{flex:1}
+.search{margin-bottom:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:13px 10px;border-bottom:1px solid var(--border);text-align:left}
+th{color:var(--muted);font-size:12px;text-transform:uppercase}
+.badge{padding:5px 9px;border-radius:999px;font-size:12px;font-weight:800}
+.ok{background:#dcfce7;color:#166534}.low{background:#ffedd5;color:#9a3412}.zero{background:#fee2e2;color:#991b1b}
+.actions{display:flex;gap:6px}.mini{padding:6px 9px;border:0;border-radius:7px;cursor:pointer;font-weight:700}
+.empty{text-align:center;color:var(--muted);padding:35px}
+.notice{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;border-radius:12px;padding:14px;margin-bottom:20px;font-size:14px}
+@media(max-width:900px){.cards{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
+@media(max-width:600px){.cards{grid-template-columns:1fr 1fr}.header-flex{align-items:flex-start;flex-direction:column}table{min-width:720px}.table-scroll{overflow:auto}}
+</style>
+</head>
+<body>
+<header>
+  <div class="container header-flex">
+    <div>
+      <h1>Controle de Produção e Estoque</h1>
+      <div class="subtitle">Produtos fabricados, acabados e disponíveis em estoque</div>
+    </div>
+    <button class="btn btn-primary" onclick="exportarCSV()">Exportar estoque</button>
+  </div>
+</header>
+
+<main class="container">
+  <div class="notice">
+    <strong>Controle local:</strong> os dados ficam salvos neste navegador. Para várias pessoas editarem o mesmo estoque em tempo real, o próximo passo é conectar esta página ao Google Sheets.
+  </div>
+
+  <section class="cards">
+    <div class="card"><div class="label">Tipos de produtos</div><div class="number" id="totalTipos">0</div></div>
+    <div class="card"><div class="label">Unidades em estoque</div><div class="number" id="totalUnidades">0</div></div>
+    <div class="card"><div class="label">Estoque baixo</div><div class="number" id="estoqueBaixo">0</div></div>
+    <div class="card"><div class="label">Sem estoque</div><div class="number" id="semEstoque">0</div></div>
+  </section>
+
+  <div class="grid">
+    <section class="form-card">
+      <h2 id="formTitle">Cadastrar produto</h2>
+      <form id="produtoForm">
+        <input type="hidden" id="editId">
+        <label>Produto</label>
+        <input id="nome" placeholder="Ex.: Válvula Cabine" required>
+        <label>Código</label>
+        <input id="codigo" placeholder="Ex.: VC-001">
+        <label>Categoria</label>
+        <input id="categoria" placeholder="Ex.: Caixa de comando">
+        <label>Quantidade</label>
+        <input id="quantidade" type="number" min="0" value="0" required>
+        <label>Estoque mínimo</label>
+        <input id="minimo" type="number" min="0" value="2" required>
+        <label>Localização</label>
+        <input id="localizacao" placeholder="Ex.: Prateleira A1">
+        <div class="form-actions">
+          <button type="submit" class="btn btn-blue">Salvar produto</button>
+          <button type="button" class="btn" onclick="limparForm()">Limpar</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="table-card">
+      <h2>Produtos em estoque</h2>
+      <input class="search" id="busca" placeholder="🔎 Pesquisar produto, código ou categoria..." oninput="render()">
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>Produto</th><th>Código</th><th>Categoria</th><th>Qtd.</th><th>Status</th><th>Local</th><th>Ações</th></tr>
+          </thead>
+          <tbody id="tabela"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+const STORAGE_KEY = "estoque_producao_v1";
+let produtos = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+
+function salvarDados(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(produtos));
+}
+
+function statusProduto(p){
+  if(p.quantidade === 0) return ["Sem estoque","zero"];
+  if(p.quantidade <= p.minimo) return ["Estoque baixo","low"];
+  return ["Disponível","ok"];
+}
+
+function render(){
+  const busca = document.getElementById("busca").value.toLowerCase().trim();
+  const lista = produtos.filter(p =>
+    [p.nome,p.codigo,p.categoria,p.localizacao].join(" ").toLowerCase().includes(busca)
+  );
+
+  document.getElementById("totalTipos").textContent = produtos.length;
+  document.getElementById("totalUnidades").textContent = produtos.reduce((s,p)=>s+p.quantidade,0);
+  document.getElementById("estoqueBaixo").textContent = produtos.filter(p=>p.quantidade>0 && p.quantidade<=p.minimo).length;
+  document.getElementById("semEstoque").textContent = produtos.filter(p=>p.quantidade===0).length;
+
+  const tbody = document.getElementById("tabela");
+  if(!lista.length){
+    tbody.innerHTML = '<tr><td colspan="7" class="empty">Nenhum produto cadastrado.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = lista.map(p=>{
+    const [texto,classe] = statusProduto(p);
+    return `<tr>
+      <td><strong>${esc(p.nome)}</strong></td>
+      <td>${esc(p.codigo||"-")}</td>
+      <td>${esc(p.categoria||"-")}</td>
+      <td><strong>${p.quantidade}</strong></td>
+      <td><span class="badge ${classe}">${texto}</span></td>
+      <td>${esc(p.localizacao||"-")}</td>
+      <td><div class="actions">
+        <button class="mini btn-blue" onclick="editar('${p.id}')">Editar</button>
+        <button class="mini btn-danger" onclick="excluir('${p.id}')">Excluir</button>
+      </div></td>
+    </tr>`;
+  }).join("");
+}
+
+function esc(v){
+  return String(v).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[m]));
+}
+
+document.getElementById("produtoForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const id = document.getElementById("editId").value;
+  const item = {
+    id: id || Date.now().toString(),
+    nome: document.getElementById("nome").value.trim(),
+    codigo: document.getElementById("codigo").value.trim(),
+    categoria: document.getElementById("categoria").value.trim(),
+    quantidade: Number(document.getElementById("quantidade").value),
+    minimo: Number(document.getElementById("minimo").value),
+    localizacao: document.getElementById("localizacao").value.trim()
+  };
+
+  if(id){
+    const i=produtos.findIndex(p=>p.id===id);
+    produtos[i]=item;
+  }else{
+    produtos.push(item);
+  }
+  salvarDados(); limparForm(); render();
+});
+
+function editar(id){
+  const p=produtos.find(x=>x.id===id); if(!p)return;
+  document.getElementById("editId").value=p.id;
+  document.getElementById("nome").value=p.nome;
+  document.getElementById("codigo").value=p.codigo;
+  document.getElementById("categoria").value=p.categoria;
+  document.getElementById("quantidade").value=p.quantidade;
+  document.getElementById("minimo").value=p.minimo;
+  document.getElementById("localizacao").value=p.localizacao;
+  document.getElementById("formTitle").textContent="Editar produto";
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+function excluir(id){
+  const p=produtos.find(x=>x.id===id);
+  if(p && confirm(`Excluir "${p.nome}" do estoque?`)){
+    produtos=produtos.filter(x=>x.id!==id);
+    salvarDados(); render();
+  }
+}
+
+function limparForm(){
+  document.getElementById("produtoForm").reset();
+  document.getElementById("editId").value="";
+  document.getElementById("quantidade").value=0;
+  document.getElementById("minimo").value=2;
+  document.getElementById("formTitle").textContent="Cadastrar produto";
+}
+
+function exportarCSV(){
+  const cab="Produto;Código;Categoria;Quantidade;Estoque mínimo;Localização;Status\n";
+  const linhas=produtos.map(p=>{
+    const [s]=statusProduto(p);
+    return [p.nome,p.codigo,p.categoria,p.quantidade,p.minimo,p.localizacao,s]
+      .map(x=>`"${String(x).replace(/"/g,'""')}"`).join(";");
+  }).join("\n");
+  const blob=new Blob(["\ufeff"+cab+linhas],{type:"text/csv;charset=utf-8"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="controle_estoque.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+if(produtos.length===0){
+  produtos=[
+    {id:"1",nome:"Válvula Cabine",codigo:"VC-001",categoria:"Caixa de comando",quantidade:3,minimo:2,localizacao:"Prateleira A1"},
+    {id:"2",nome:"Válvula By-pass",codigo:"VB-001",categoria:"Caixa de comando",quantidade:4,minimo:2,localizacao:"Prateleira A2"},
+    {id:"3",nome:"Válvula Simples",codigo:"VS-001",categoria:"Caixa de comando",quantidade:6,minimo:3,localizacao:"Prateleira A3"}
+  ];
+  salvarDados();
+}
+render();
+</script>
+</body>
+</html>
